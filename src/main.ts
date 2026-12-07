@@ -5,6 +5,7 @@ import {
   WeChatChannelsImporterView,
 } from "./import-view";
 import { WeChatChannelsImporterSettingTab } from "./settings-tab";
+import { renderArticleLayout, WECHAT_ARTICLE_LAYOUT } from "./wechat-article-layout";
 import type { WeChatChannelsImporterSettings } from "./types";
 
 const DEFAULT_SETTINGS: WeChatChannelsImporterSettings = {
@@ -56,6 +57,10 @@ export default class WeChatChannelsImporterPlugin extends Plugin {
       id: "import-wechat-channels-video",
       name: "用弹窗导入微信视频号",
       callback: () => new ImportModal(this.app, this).open(),
+    });
+
+    this.registerMarkdownCodeBlockProcessor(WECHAT_ARTICLE_LAYOUT, (source, element) => {
+      renderArticleLayout(source, element, this.app.vault);
     });
 
     this.addSettingTab(new WeChatChannelsImporterSettingTab(this.app, this));

@@ -1,7 +1,7 @@
 import { App, TFile, normalizePath } from "obsidian";
 import type { WeChatChannelsImporterSettings, XhsImportOptions } from "./types";
 import { formatDate, formatDateTime, joinVaultPath, sanitizeFilename, yamlString } from "./utils";
-import { downloadXhsMedia, parseXhsNote } from "./xhs-parser";
+import { downloadXhsMedia, parseXhsNote, xhsSourceKey } from "./xhs-parser";
 import type { ParsedXhsNote } from "./xhs-types";
 
 export interface XhsImportResult {
@@ -99,7 +99,7 @@ export async function importXhsNote(
 ): Promise<XhsImportResult> {
   onProgress("正在读取小红书笔记…");
   const parsed = await parseXhsNote(options.sourceUrl);
-  const existingRecord = settings.importedSources[parsed.sourceUrl];
+  const existingRecord = settings.importedSources[xhsSourceKey(parsed.sourceId)];
   if (existingRecord) {
     const existing = app.vault.getAbstractFileByPath(existingRecord.notePath);
     if (existing instanceof TFile) return { note: existing, mediaPaths: [], parsed, reused: true };

@@ -8,16 +8,20 @@ interface XhsLink {
 type UnknownRecord = Record<string, unknown>;
 
 export function extractXhsLink(input: string): XhsLink | null {
-  const shortLink = input.match(/https?:\/\/(?:www\.)?xhslink\.com\/[^\s,，]+/i);
+  const shortLink = input.match(/https?:\/\/(?:www\.)?xhslink\.(?:com|cn)\/[^\s,，<>\[\]()]+/i);
   if (shortLink) return { sourceUrl: trimLink(shortLink[0]) };
   const noteLink = input.match(
-    /https?:\/\/(?:www\.)?xiaohongshu\.com\/(?:discovery\/item|explore)\/[A-Za-z0-9]+(?:\?[^\s,，]*)?/i,
+    /https?:\/\/(?:www\.)?(?:xiaohongshu|rednote)\.com\/(?:discovery\/item|explore)\/[A-Za-z0-9]+(?=[/?#\s,，<>\[\]()]|$)(?:\?[^\s,，<>\[\]()#]*)?/i,
   );
   return noteLink ? { sourceUrl: trimLink(noteLink[0]) } : null;
 }
 
 function trimLink(value: string): string {
-  return value.replace(/[)\]}>。！？；;]+$/g, "");
+  return value.replace(/\\&/g, "&").replace(/[)\]}>。！？；;]+$/g, "");
+}
+
+export function xhsSourceKey(sourceId: string): string {
+  return `https://www.xiaohongshu.com/explore/${sourceId}`;
 }
 
 function record(value: unknown): UnknownRecord {
@@ -47,7 +51,11 @@ function numberValue(value: unknown): number | null {
 function parseInitialState(html: string): UnknownRecord {
   const match = html.match(/window\.__INITIAL_STATE__\s*=\s*([\s\S]*?)<\/script>/i);
   if (!match) throw new Error("页面中没有找到小红书笔记数据，笔记可能需要登录或已失效");
-  const raw = match[1].trim().replace(/;\s*$/, "").replace(/\bundefined\b/g, "null");
+  // The page serializes JavaScript values alongside JSON. Leave quoted note text intact.
+  const raw = match[1].trim().replace(/;\s*$/, "").replace(
+    /"(?:\\[\s\S]|[^"\\])*"|\bundefined\b|\bnew\s+Set\(\s*\[\s*\]\s*\)/g,
+    (token) => token.startsWith('"') ? token : token === "undefined" ? "null" : "[]",
+  );
   try {
     return record(JSON.parse(raw));
   } catch {
@@ -66,7 +74,10 @@ function findNote(state: UnknownRecord): { note: UnknownRecord; id: string } {
   if (Object.keys(note).length > 0) {
     return { note, id: stringValue(note.noteId, note.id) };
   }
-  throw new Error("解析结果中没有小红书笔记内容");
+  const sharedNote = record(record(record(state.noteData).data).noteData);
+  const sharedId = stringValue(sharedNote.noteId, sharedNote.id);
+  if (sharedId) return { note: sharedNote, id: sharedId };
+  throw new Error("小红书页面未返回笔记内容，请在 App 里打开原笔记，通过「分享 → 复制链接」获取新链接后重试");
 }
 
 function imageUrl(item: unknown): string {
@@ -101,12 +112,19 @@ function parseDate(note: UnknownRecord): Date | null {
 export async function parseXhsNote(input: string): Promise<ParsedXhsNote> {
   const link = extractXhsLink(input);
   if (!link) throw new Error("没有找到有效的小红书笔记链接");
+  const source = new URL(link.sourceUrl);
+  const isRedNote = /^(?:www\.)?rednote\.com$/i.test(source.hostname);
+  const isShortLink = /^(?:www\.)?xhslink\.(?:com|cn)$/i.test(source.hostname);
   const response = await requestUrl({
     url: link.sourceUrl,
     method: "GET",
     headers: {
       Accept: "text/html,application/xhtml+xml",
       "Accept-Language": "zh-CN,zh;q=0.9",
+      ...(isRedNote || isShortLink ? {
+        // The public share page serves its note data to mobile browsers.
+        "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Mobile/15E148 Safari/604.1",
+      } : {}),
     },
     throw: false,
   });
@@ -136,7 +154,7 @@ export async function parseXhsNote(input: string): Promise<ParsedXhsNote> {
   const tags = Array.from(new Set([...listedTags, ...inlineTags]));
   const title = stringValue(note.title, text.split(/\r?\n/)[0], "未命名小红书笔记");
   return {
-    sourceUrl: `https://www.xiaohongshu.com/explore/${sourceId}`,
+    sourceUrl: isRedNote || isShortLink ? link.sourceUrl : xhsSourceKey(sourceId),
     sourceId,
     title,
     text,

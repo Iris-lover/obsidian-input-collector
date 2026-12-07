@@ -22,7 +22,7 @@ export interface ImportResult {
   reused: boolean;
 }
 
-async function ensureFolder(app: App, folderPath: string): Promise<void> {
+export async function ensureFolder(app: App, folderPath: string): Promise<void> {
   const normalized = normalizePath(folderPath);
   if (!normalized || app.vault.getAbstractFileByPath(normalized)) return;
 

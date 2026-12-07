@@ -1,6 +1,7 @@
 import type WeChatChannelsImporterPlugin from "./main";
 import type { XhsImportOptions } from "./types";
 import { importXhsNote, type XhsImportResult } from "./xhs-importer";
+import { xhsSourceKey } from "./xhs-parser";
 
 export async function runXhsImport(
   plugin: WeChatChannelsImporterPlugin,
@@ -9,7 +10,7 @@ export async function runXhsImport(
 ): Promise<XhsImportResult> {
   const result = await importXhsNote(plugin.app, plugin.settings, options, onProgress);
   if (!result.reused) {
-    plugin.settings.importedSources[result.parsed.sourceUrl] = {
+    plugin.settings.importedSources[xhsSourceKey(result.parsed.sourceId)] = {
       notePath: result.note.path,
       importedAt: new Date().toISOString(),
     };

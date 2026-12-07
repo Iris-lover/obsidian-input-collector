@@ -26,13 +26,20 @@ import { runYoutubeImport } from "./youtube-import-runner";
 import { extractDouyinLink } from "./douyin-parser";
 import { runDouyinImport } from "./douyin-import-runner";
 
+import { extractWeChatArticleLink, runWeChatArticleImport } from "./wechat-article";
+
 export const WECHAT_CHANNELS_IMPORTER_VIEW = "wechat-channels-importer-view";
-type InputPlatform = "wechat" | "x" | "xhs" | "youtube" | "douyin";
+type InputPlatform = "wechat" | "x" | "xhs" | "youtube" | "douyin" | "wechat-article";
 
 export class WeChatChannelsImporterView extends ItemView {
   private platform: InputPlatform = "wechat";
   private sourceUrl = "";
   private category = "";
+  private articleFile: File | undefined;
+  private articleFileInput: HTMLInputElement | null = null;
+  private articleFileSetting: Setting | null = null;
+  private downloadArticleImages = true;
+  private saveArticleLayoutCopy = false;
   private downloadVideo = true;
   private downloadCover = true;
   private downloadXMedia = true;
@@ -90,6 +97,8 @@ export class WeChatChannelsImporterView extends ItemView {
   private render(): void {
     const { contentEl } = this;
     contentEl.empty();
+    this.articleFileInput = null;
+    this.articleFileSetting = null;
     contentEl.addClass("wechat-channels-importer-view");
 
     const header = contentEl.createDiv({
@@ -97,7 +106,7 @@ export class WeChatChannelsImporterView extends ItemView {
     });
     header.createEl("h3", { text: "Input Collector" });
     header.createEl("p", {
-      text: "把视频号、X、小红书、抖音与 YouTube 的单条内容统一收进 Obsidian。",
+      text: "把微信视频号、公众号文章、X、小红书、抖音与 YouTube 收进 Obsidian。",
     });
 
     new Setting(contentEl)
@@ -110,6 +119,7 @@ export class WeChatChannelsImporterView extends ItemView {
           .addOption("xhs", "小红书")
           .addOption("douyin", "抖音")
           .addOption("youtube", "YouTube")
+          .addOption("wechat-article", "微信公众号文章")
           .setValue(this.platform)
           .onChange((value) => {
             this.platform = value as InputPlatform;
@@ -117,13 +127,14 @@ export class WeChatChannelsImporterView extends ItemView {
           }),
       );
 
+    const isArticle = this.platform === "wechat-article";
     const isX = this.platform === "x";
     const isXhs = this.platform === "xhs";
     const isDouyin = this.platform === "douyin";
     const isYoutube = this.platform === "youtube";
     new Setting(contentEl)
       .setName(
-        isX
+        isArticle ? "微信公众号文章链接" : isX
           ? "X 帖子链接"
           : isXhs
             ? "小红书分享链接或文案"
@@ -134,10 +145,10 @@ export class WeChatChannelsImporterView extends ItemView {
                 : "视频号分享链接",
       )
       .setDesc(
-        isX
+        isArticle ? "支持 mp.weixin.qq.com 的文章链接或分享文案" : isX
           ? "支持 x.com 或 twitter.com 的 status 链接"
           : isXhs
-            ? "支持 xhslink.com 短链接及小红书公开笔记链接"
+            ? "支持 RedNote、小红书公开笔记链接和分享短链接"
             : isDouyin
               ? "支持 v.douyin.com 短链接及 douyin.com 视频链接"
               : isYoutube
@@ -148,7 +159,7 @@ export class WeChatChannelsImporterView extends ItemView {
         this.sourceInput = text;
         text
           .setPlaceholder(
-            isX
+            isArticle ? "https://mp.weixin.qq.com/s/…" : isX
               ? "https://x.com/username/status/…"
               : isXhs
                 ? "粘贴小红书分享文案或链接…"
@@ -187,7 +198,37 @@ export class WeChatChannelsImporterView extends ItemView {
           }),
       );
 
-    if (isYoutube) {
+    if (isArticle) {
+      const savedPage = this.articleFileSetting = new Setting(contentEl)
+        .setName("本地网页（可选）")
+        .setDesc(this.articleFile?.name ?? "如果微信要求访问验证，可以选用浏览器保存的 HTML 网页");
+      const fileInput = savedPage.controlEl.createEl("input", {
+        attr: { type: "file", accept: ".html,.htm,text/html", "aria-label": "选择微信公众号文章 HTML" },
+      });
+      fileInput.addEventListener("change", () => {
+        this.articleFile = fileInput.files?.[0];
+        savedPage.setDesc(this.articleFile?.name ?? "如果微信要求访问验证，可以选用浏览器保存的 HTML 网页");
+      });
+      this.articleFileInput = fileInput;
+
+      new Setting(contentEl)
+        .setName("已导入时另存排版版")
+        .setDesc("为旧版文章另存一份保留网页排版的笔记")
+        .addToggle((toggle) =>
+          toggle.setValue(this.saveArticleLayoutCopy).onChange((value) => {
+            this.saveArticleLayoutCopy = value;
+          }),
+        );
+
+      new Setting(contentEl)
+        .setName("下载文章图片")
+        .setDesc("将微信图片保存到库中，下载失败时保留原图链接")
+        .addToggle((toggle) =>
+          toggle.setValue(this.downloadArticleImages).onChange((value) => {
+            this.downloadArticleImages = value;
+          }),
+        );
+    } else if (isYoutube) {
       new Setting(contentEl)
         .setName("下载视频")
         .setDesc(`保存最高 ${this.plugin.settings.youtubeMaxHeight}p 的 MP4 到 Vault`)
@@ -280,7 +321,7 @@ export class WeChatChannelsImporterView extends ItemView {
 
     contentEl.createDiv({
       cls: "wechat-channels-importer-disclosure",
-      text: isX
+      text: isArticle ? "将公开文章保存为 Markdown 笔记。" : isX
         ? `X 链接会发送到 ${this.plugin.settings.xApiEndpoint} 解析。媒体随后从 X CDN 下载。`
         : isXhs
           ? "插件会直接读取公开的小红书笔记页面；媒体按你的选择从小红书 CDN 下载。"
@@ -302,7 +343,7 @@ export class WeChatChannelsImporterView extends ItemView {
     });
     this.submitButton = new ButtonComponent(actions)
       .setButtonText(
-        `导入${isX ? " X" : isXhs ? "小红书" : isDouyin ? "抖音" : isYoutube ? " YouTube" : "视频号"}内容`,
+        isArticle ? "导入公众号文章" : `导入${isX ? " X" : isXhs ? "小红书" : isDouyin ? "抖音" : isYoutube ? " YouTube" : "视频号"}内容`,
       )
       .setCta()
       .onClick(() => void this.submit());
@@ -310,6 +351,7 @@ export class WeChatChannelsImporterView extends ItemView {
 
   private async submit(): Promise<void> {
     if (this.running) return;
+    const isArticle = this.platform === "wechat-article";
     const isX = this.platform === "x";
     const isXhs = this.platform === "xhs";
     const isDouyin = this.platform === "douyin";
@@ -320,7 +362,7 @@ export class WeChatChannelsImporterView extends ItemView {
       this.progressEl?.setText(message);
       return;
     }
-    const valid = isX
+    const valid = isArticle ? extractWeChatArticleLink(this.sourceUrl) !== null : isX
       ? extractXLink(this.sourceUrl) !== null
       : isXhs
         ? extractXhsLink(this.sourceUrl) !== null
@@ -330,7 +372,7 @@ export class WeChatChannelsImporterView extends ItemView {
             ? extractYoutubeLink(this.sourceUrl) !== null
           : /^https:\/\/weixin\.qq\.com\/sph\/[A-Za-z0-9_-]+/.test(this.sourceUrl);
     if (!valid) {
-      const message = isX
+      const message = isArticle ? "请输入有效的微信公众号文章链接" : isX
         ? "请输入有效的 X 帖子链接"
         : isXhs
           ? "请输入有效的小红书分享文案或链接"
@@ -347,7 +389,17 @@ export class WeChatChannelsImporterView extends ItemView {
     this.running = true;
     this.submitButton?.setDisabled(true);
     try {
-      const result = isX
+      const result = isArticle
+        ? await runWeChatArticleImport(
+            this.plugin,
+            this.sourceUrl,
+            this.category,
+            this.downloadArticleImages,
+            (message) => this.progressEl?.setText(message),
+            this.articleFile,
+            this.saveArticleLayoutCopy,
+          )
+        : isX
         ? await runXImport(
             this.plugin,
             {
@@ -405,10 +457,18 @@ export class WeChatChannelsImporterView extends ItemView {
         this.progressEl?.setText("这条内容已经导入，已打开原笔记。");
         new Notice("这条内容已经导入，已打开原笔记");
       } else {
-        this.progressEl?.setText(`已保存：${result.note.path}`);
+        const imageWarning = "remoteImages" in result && result.remoteImages
+          ? `，${result.remoteImages} 张图片保留了在线链接`
+          : "";
+        this.progressEl?.setText(`已保存：${result.note.path}${imageWarning}`);
         new Notice(
-          `${isX ? "X" : isXhs ? "小红书" : isDouyin ? "抖音" : isYoutube ? "YouTube" : "视频号"}内容已保存到 Obsidian`,
+          `${isArticle ? "公众号文章" : isX ? "X" : isXhs ? "小红书" : isDouyin ? "抖音" : isYoutube ? "YouTube" : "视频号"}内容已保存到 Obsidian${imageWarning}`,
         );
+      }
+      if (isArticle) {
+        this.articleFile = undefined;
+        if (this.articleFileInput) this.articleFileInput.value = "";
+        this.articleFileSetting?.setDesc("如果微信要求访问验证，可以选用浏览器保存的 HTML 网页");
       }
       this.sourceUrl = "";
       this.sourceInput?.setValue("");

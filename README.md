@@ -1,10 +1,14 @@
 # Input Collector
 
-把单条微信视频号、公开 X 帖子、小红书笔记或 YouTube 视频保存到 Obsidian。四种来源共用一个可停靠的侧边栏、同一套 `6-Input` 分组和重复检测。
+把单条微信视频号、微信公众号文章、公开 X 帖子、小红书笔记、抖音或 YouTube 视频保存到 Obsidian。这些来源共用一个可停靠的侧边栏、同一套 `6-Input` 分组和重复检测。
 
-> 当前版本：`1.6.0`
->
-> 当前状态：仅本地使用，未提交 Obsidian 社区市场
+> 当前版本：`1.8.0`。可通过 GitHub Releases 手动安装。
+
+## 安装与升级
+
+1. 从 [GitHub Releases](https://github.com/Iris-lover/obsidian-input-collector/releases/latest) 下载 `main.js`、`manifest.json` 和 `styles.css`。
+2. 将这三个文件放到库里的 `.obsidian/plugins/wechat-channels-importer/`。升级时覆盖同名文件，保留已有的 `data.json`。
+3. 在「设置 → 第三方插件」启用 Input Collector。升级时可关闭后重新启用插件来加载新版。
 
 ## 支持的内容
 
@@ -23,9 +27,17 @@
 
 首版不抓取整条 Thread，也无法读取私密、已删除或受地区限制的帖子。
 
+### 微信公众号文章
+
+- 在来源中选择「微信公众号文章」，粘贴 `mp.weixin.qq.com/s/…` 或 `mp.weixin.qq.com/s?…` 的公开文章链接或分享文案。
+- 保存标题、正文、公众号、署名和发布日期（如果页面提供），保留原文链接，以及正文的段落、行距、列表、表格和常见行内样式。原排版通过 Input Collector 在实时预览和阅读视图中显示。
+- 默认将微信正文图片保存到 `6-Input/_attachments/wechat-articles/`。如果关闭下载或某张图下载失败，笔记保留图片链接。
+- 旧版已导入的文章可以打开「已导入时另存排版版」后再导入一次，保留原笔记。
+- 遇到微信访问验证时，可以在浏览器正常打开原文并保存为 HTML，然后在插件里粘贴原链接，同时通过「本地网页」选择 HTML 文件。
+
 ### 小红书
 
-- 接受完整分享文案、`xhslink.com` 短链接，以及公开笔记链接。
+- 接受完整分享文案、`xhslink.com` / `xhslink.cn` 短链接，以及 `rednote.com` / `xiaohongshu.com` 公开笔记链接。
 - 支持图文与视频笔记，保存标题、正文、作者、标签和互动数据。
 - 可选择保留远程媒体，或下载到 `6-Input/_attachments/xiaohongshu/`。
 - 私密、已删除、仅登录可见或触发平台验证的笔记无法导入。
@@ -36,12 +48,12 @@
 - 通过电脑上的 `yt-dlp` 读取标题、频道、简介、日期、时长和互动数据。
 - 可下载最高 720p、1080p、1440p 或 4K 的视频，并保存封面及中英文 VTT 字幕。
 - YouTube 媒体默认下载到 `6-Input/_attachments/youtube/`。
-- YouTube 离线导入只支持 Obsidian 桌面版；其他三个来源仍可按原方式使用。
+- YouTube 离线导入需要 Obsidian 桌面版。
 
 ## 使用方法
 
 1. 在 Obsidian 左侧功能区点击收件箱图标，打开右侧 **Input Collector**。
-2. 在“来源”中选择“微信视频号”“X”“小红书”或“YouTube”。
+2. 在“来源”中选择对应平台。
 3. 粘贴单条内容链接。
 4. 选择 `6-Input` 下的分组，例如 `Earn money`。点击右侧的管理按钮，可以新增、重命名或移除分组。
 5. 选择是否下载媒体，然后点击导入。
@@ -64,18 +76,21 @@
 6-Input/
 ├── Earn money/
 │   ├── [视频号]视频标题.md
+│   ├── [公众号]文章标题.md
 │   ├── [X]@作者 帖子摘要.md
 │   └── [小红书]笔记标题.md
 └── _attachments/
     ├── wechat-channels/
     │   ├── 视频ID.mp4
     │   └── 视频ID-cover.jpg
+    ├── wechat-articles/
+    │   └── 文章图片.jpg
     ├── x/
-        ├── 帖子ID-1.jpg
-        └── 帖子ID-2.mp4
+    │   ├── 帖子ID-1.jpg
+    │   └── 帖子ID-2.mp4
     ├── xiaohongshu/
-        ├── 笔记ID-1.jpg
-        └── 笔记ID-2.mp4
+    │   ├── 笔记ID-1.jpg
+    │   └── 笔记ID-2.mp4
     └── youtube/
         ├── 视频ID.mp4
         ├── 视频ID.jpg
@@ -89,7 +104,8 @@
 - 视频号优先请求本地 `wx_video_download`：`http://127.0.0.1:2022/api/channels/parse_sph`。
 - 本地服务不可用时，才会请求备用解析接口；默认是公共 Worker，也可以在设置中替换为自建 Worker。
 - X 链接默认发送到 `https://api.fxtwitter.com`，随后从 X CDN 下载媒体。
-- 小红书链接由插件直接读取公开笔记页面，媒体按你的设置从小红书 CDN 下载。
+- 公众号文章由插件直接请求微信公开页面。使用本地网页导入时，正文取自所选 HTML。
+- 小红书和 RedNote 链接由插件直接读取公开笔记页面，媒体按你的设置从小红书 CDN 下载。
 - YouTube 链接由电脑上的 `yt-dlp` 处理。默认使用 WPC 生成临时 PO Token；只有你在设置中主动选择 Cookie 模式时，`yt-dlp` 才会读取对应浏览器的 YouTube 登录状态。
 - 视频号与 X 的解析地址可以在插件设置中替换；YouTube 可以配置 `yt-dlp` 路径、验证方式和最高画质。
 - 笔记、媒体与导入记录仅保存在你的 Vault 和插件数据中。
